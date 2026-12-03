@@ -187,10 +187,6 @@ func UpdateSystemById(systemDto dto.SystemUpdateDto) error {
 			return fmt.Errorf("Clash 规则模板会让规则模式把国外站点送去直连: %w", err)
 		}
 	}
-	// 根据自定义名单重新生成订阅规则文件（插入在内置规则之前）
-	if err = writeClashCustomRuleFile(systemTemplateConfigBo.ClashProxyDomains, systemTemplateConfigBo.ClashDirectDomains); err != nil {
-		logrus.Errorln(fmt.Sprintf("UpdateSystemById write clash custom rule file err: %v", err))
-	}
 	if systemDto.ClashRule != nil {
 		// 修改Clash规则默认模板文件
 		if err := os.WriteFile(constant.ClashRuleFilePath, []byte(clashRule), 0600); err != nil {
@@ -232,52 +228,43 @@ func UpdateSystemById(systemDto dto.SystemUpdateDto) error {
 		return err
 	}
 	_ = redis.Client.Key.RetryDel("trojan-panel:system")
+	// 磁盘文件只是保存结果的镜像。订阅生成时读的是上面写入的数据库字段，
+	// 所以镜像写失败不能让这次保存失败，也不能挡住已经生效的名单。
+	if err = writeClashCustomRuleFile(systemTemplateConfigBo.ClashProxyDomains, systemTemplateConfigBo.ClashDirectDomains); err != nil {
+		logrus.Errorln(fmt.Sprintf("UpdateSystemById write clash custom rule file err: %v", err))
+	}
 	return nil
 }
 
-// writeClashCustomRuleFile 根据面板配置的自定义代理/直连网站生成订阅自定义规则文件
-// 顺序：先代理、后直连（代理优先，避免把需要代理的站点误判为直连）；订阅时插入到内置规则之前
-func writeClashCustomRuleFile(proxyDomains string, directDomains string) error {
-	var lines []string
-	appendRules := func(text string, policy string) {
-		for _, raw := range strings.FieldsFunc(text, func(r rune) bool {
-			return r == 10 || r == 13 || r == ',' || r == ';' || r == 9
-		}) {
-			if domain := normalizeClashDomain(raw); domain != "" {
-				lines = append(lines, fmt.Sprintf("  - DOMAIN-SUFFIX,%s,%s", domain, policy))
-			}
-		}
+// LoadClashManualDomains reads the direct and proxy website lists from the
+// system row. Subscription generation uses this, not the on-disk mirror and
+// not the cached system view, so a refresh after save sees the new lists.
+func LoadClashManualDomains() (proxy string, direct string, err error) {
+	name := constant.SystemName
+	system, err := dao.SelectSystemByName(&name)
+	if err != nil {
+		return "", "", err
 	}
-	appendRules(proxyDomains, "PROXY")
-	appendRules(directDomains, "DIRECT")
-
-	content := ""
-	if len(lines) > 0 {
-		content = strings.Join(lines, "\n") + "\n"
-	}
-	return os.WriteFile(constant.ClashCustomRuleFilePath, []byte(content), 0666)
+	return clashManualDomainsFromTemplate(system.TemplateConfig)
 }
 
-// normalizeClashDomain 清洗用户输入的网站/域名（去协议、路径、端口、通配符、www.）
-func normalizeClashDomain(raw string) string {
-	s := strings.TrimSpace(strings.ToLower(raw))
-	if s == "" || strings.HasPrefix(s, "#") {
-		return ""
+func clashManualDomainsFromTemplate(config *string) (string, string, error) {
+	if config == nil || strings.TrimSpace(*config) == "" {
+		return "", "", nil
 	}
-	for _, prefix := range []string{"http://", "https://", "socks5://", "socks://"} {
-		s = strings.TrimPrefix(s, prefix)
+	var template bo.SystemTemplateConfigBo
+	if err := json.Unmarshal([]byte(*config), &template); err != nil {
+		logrus.Errorln(fmt.Sprintf("clash manual domains deserialization err: %v", err))
+		return "", "", errors.New(constant.SysError)
 	}
-	if i := strings.IndexAny(s, "/?#"); i >= 0 {
-		s = s[:i]
+	return template.ClashProxyDomains, template.ClashDirectDomains, nil
+}
+
+// writeClashCustomRuleFile mirrors the saved website lists. The subscription
+// does not read this file; it reads the same lists from the database.
+func writeClashCustomRuleFile(proxyDomains string, directDomains string) error {
+	if err := os.MkdirAll(constant.TemplatePath, 0755); err != nil {
+		return err
 	}
-	if i := strings.Index(s, ":"); i >= 0 {
-		s = s[:i]
-	}
-	s = strings.TrimPrefix(s, "*.")
-	s = strings.TrimPrefix(s, ".")
-	s = strings.TrimPrefix(s, "www.")
-	if !strings.Contains(s, ".") || strings.Contains(s, " ") {
-		return ""
-	}
-	return s
+	return os.WriteFile(constant.ClashCustomRuleFilePath, []byte(subscriptionrules.ManualRules(proxyDomains, directDomains)), 0666)
 }

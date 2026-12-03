@@ -66,7 +66,7 @@ func Subscribe(c *gin.Context) {
 	}
 	rules, err := getClashRules()
 	if err != nil {
-		vo.Fail("订阅规则格式错误，请联系管理员检查模板设置", c)
+		vo.Fail(err.Error(), c)
 		return
 	}
 	result := fmt.Sprintf("%s\n%s", string(clashConfigYaml), rules)
@@ -80,19 +80,20 @@ func Subscribe(c *gin.Context) {
 	//vo.Fail("This client is not supported", c)
 }
 
-// Local destinations first, then administrator exceptions and the visible template.
+// Local destinations and process rules first, then the websites saved in
+// template settings, then the visible template. The lists come from the system
+// row, so a subscription refresh after save does not depend on a sidecar file.
 func getClashRules() (string, error) {
-	return subscriptionrules.Compose(getBaseClashRules(), getCustomClashRules(), constant.ClashLocalRules)
-}
-
-// getCustomClashRules 面板「模板设置」中自定义的直连/代理网站生成的规则
-// 由面板保存时生成：config/template/clash-custom-rule.yaml；文件不存在或为空表示未配置自定义网站
-func getCustomClashRules() string {
-	content, err := os.ReadFile(constant.ClashCustomRuleFilePath)
+	proxy, direct, err := service.LoadClashManualDomains()
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return string(content)
+	rules, err := subscriptionrules.Compose(getBaseClashRules(), subscriptionrules.ManualRules(proxy, direct), constant.ClashLocalRules)
+	if err != nil {
+		logrus.Errorf("compose clash subscription rules: %v", err)
+		return "", fmt.Errorf("订阅规则格式错误，请联系管理员检查模板设置")
+	}
+	return rules, nil
 }
 
 // getBaseClashRules 返回基础订阅规则
