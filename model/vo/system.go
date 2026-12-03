@@ -33,4 +33,8 @@ type SettingVo struct {
 	CaptchaEnable      uint   `json:"captchaEnable" redis:"captchaEnable"`
 	EmailEnable        uint   `json:"emailEnable"`
 	SystemName         string `json:"systemName" redis:"systemName"`
+	// RegisterURL is the canonical registration page on port 443 when the public origin is configured.
+	// Empty means this install has not split registration off the panel port yet.
+	RegisterURL  string `json:"registerUrl"`
+	PublicOrigin string `json:"publicOrigin"`
 }

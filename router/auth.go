@@ -18,11 +18,12 @@ func initAuthRouter(router *gin.Engine) {
 			trojanAuth.GET("/entry/open", middleware.LoginRateLimit(), api.EntryOpen)
 			trojanAuth.POST("/entry/open", middleware.LoginRateLimit(), api.EntryOpen)
 			trojanAuth.GET("/entry/verify", api.EntryVerify)
-			// 创建账户
+			// Registration, its setting/captcha helpers, and subscription stay on the admin
+			// listener so an upgrade keeps working. Issued links and registerUrl use the
+			// public 443 origin once subscription_base is configured. The public listener
+			// serves only that surface; see router.PublicRouter.
 			trojanAuth.POST("/register", api.Register)
-			// 系统默认设置
 			trojanAuth.GET("/setting", api.Setting)
-			// 订阅
 			trojanAuth.GET("/subscribe/:token", api.Subscribe)
 			// 验证码
 			trojanAuth.GET("/generateCaptcha", api.GenerateCaptcha)
