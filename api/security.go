@@ -2,10 +2,10 @@ package api
 
 import (
 	"encoding/json"
-	"github.com/gin-gonic/gin"
-	"net/url"
+	"errors"
 	"os"
-	"strings"
+
+	"github.com/gin-gonic/gin"
 	"trojan-panel/dao"
 	"trojan-panel/model/vo"
 	"trojan-panel/security"
@@ -42,7 +42,20 @@ func SecurityStatus(c *gin.Context) {
 	}
 	var codes []string
 	_ = json.Unmarshal([]byte(r.Recovery), &codes)
-	vo.Success(gin.H{"totpEnabled": r.TOTPCipher != "", "recoveryCodesRemaining": len(codes), "legacySubscriptionAllowed": r.LegacyAllowed, "subscriptionBase": security.RuntimeGateway().SubscriptionBase}, c)
+	gateway := security.RuntimeGateway()
+	origin, originErr := security.PublicOrigin(gateway)
+	registerURL := ""
+	if originErr == nil && origin != "" {
+		registerURL = origin + "/register"
+	}
+	vo.Success(gin.H{
+		"totpEnabled":               r.TOTPCipher != "",
+		"recoveryCodesRemaining":    len(codes),
+		"legacySubscriptionAllowed": r.LegacyAllowed,
+		"subscriptionBase":          origin,
+		"registerUrl":               registerURL,
+		"publicSurfaceReady":        originErr == nil && origin != "",
+	}, c)
 }
 
 func SecurityDiagnostics(c *gin.Context) {
@@ -120,19 +133,21 @@ func RotateSubscription(c *gin.Context) {
 		vo.Fail("更换订阅失败", c)
 		return
 	}
-	c.Header("Cache-Control", "no-store")
-	vo.Success(SubscriptionURL(token), c)
+	respondSubscriptionLink(c, token)
 }
 
-func SubscriptionURL(token string) string {
-	base := strings.TrimRight(security.RuntimeGateway().SubscriptionBase, "/")
-	if base != "" {
-		u, err := url.Parse(base)
-		if err != nil || u.Scheme != "https" || u.Host == "" {
-			return "/api/auth/subscribe/" + token
+func respondSubscriptionLink(c *gin.Context, token string) {
+	link, err := security.SubscriptionLink(token, security.RuntimeGateway())
+	if err != nil {
+		if errors.Is(err, security.ErrSubscriptionToken) {
+			vo.Fail("订阅令牌无法放入公开链接，请在安全设置中更换订阅", c)
+			return
 		}
+		vo.Fail("公开订阅地址必须是 https://域名 ，使用 443 且链接中不写端口、不带管理路径", c)
+		return
 	}
-	return base + "/api/auth/subscribe/" + token
+	c.Header("Cache-Control", "no-store")
+	vo.Success(link, c)
 }
 
 func RotateNodeCredentials(c *gin.Context) {

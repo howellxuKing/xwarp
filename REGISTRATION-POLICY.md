@@ -8,3 +8,5 @@
 - System administrators and administrators retain password-management permissions subject to existing role and MFA restrictions. The administrator's local recovery command remains available.
 - An administrator resetting a user's login password invalidates that user's session without changing the user's subscription or node credentials.
 - Existing user passwords remain valid. Public registration disablement, CAPTCHA, quotas and expiration policies continue to apply.
+- When the public origin is configured, the registration page users are sent to is `https://<domain>/register` on port 443. Registration still does not grant quota or expiry; an administrator assigns those afterward.
+- Until that origin is configured, registration stays available on the existing panel listener so an upgrade does not turn registration off. See `PUBLIC-SURFACE.md`.

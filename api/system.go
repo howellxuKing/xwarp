@@ -2,11 +2,13 @@ package api
 
 import (
 	"fmt"
-	"github.com/gin-gonic/gin"
 	"strings"
+
+	"github.com/gin-gonic/gin"
 	"trojan-panel/model/constant"
 	"trojan-panel/model/dto"
 	"trojan-panel/model/vo"
+	"trojan-panel/security"
 	"trojan-panel/service"
 	"trojan-panel/util"
 )
@@ -28,6 +30,14 @@ func Setting(c *gin.Context) {
 		vo.Fail(err.Error(), c)
 		return
 	}
+	gateway := security.RuntimeGateway()
+	publicOrigin, originErr := security.PublicOrigin(gateway)
+	registerURL := ""
+	if originErr == nil && publicOrigin != "" {
+		registerURL = publicOrigin + "/register"
+	} else {
+		publicOrigin = ""
+	}
 	settingVo := vo.SettingVo{
 		RegisterEnable:     systemVo.RegisterEnable,
 		RegisterQuota:      systemVo.RegisterQuota,
@@ -36,6 +46,8 @@ func Setting(c *gin.Context) {
 		CaptchaEnable:      systemVo.CaptchaEnable,
 		EmailEnable:        systemVo.EmailEnable,
 		SystemName:         systemVo.SystemName,
+		RegisterURL:        registerURL,
+		PublicOrigin:       publicOrigin,
 	}
 	vo.Success(settingVo, c)
 }

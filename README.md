@@ -19,6 +19,8 @@ XWarp 是一个基于 [Trojan Panel](https://github.com/trojanpanel) 深度定�
 | 一键安装脚本 | `howellxuKing/xwarp-install` | — |
 | 内核 | Trojan Panel Core（未改动） | `jonssonyan/trojan-panel-core` |
 
+管理面板留在现有面板端口。用户注册和订阅的公开地址在同一域名的 443，链接里不写面板端口，也不带管理路径。配置方式和安装脚本、前端还要接上的部分见 [PUBLIC-SURFACE.md](PUBLIC-SURFACE.md)。
+
 ## 与上游的主要差异
 
 1. **订阅干净化**：去掉 cdn.jsdelivr.net 的 rule-providers，订阅规则自包含 → **Clash Verge 秒导入**，不再卡下载

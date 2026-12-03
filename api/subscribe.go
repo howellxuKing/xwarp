@@ -24,8 +24,7 @@ func ClashSubscribe(c *gin.Context) {
 		vo.Fail("读取订阅失败", c)
 		return
 	}
-	c.Header("Cache-Control", "no-store")
-	vo.Success(SubscriptionURL(token), c)
+	respondSubscriptionLink(c, token)
 }
 
 // ClashSubscribeForSb 获取指定人的Clash订阅地址
@@ -41,8 +40,7 @@ func ClashSubscribeForSb(c *gin.Context) {
 		vo.Fail("读取订阅失败", c)
 		return
 	}
-	c.Header("Cache-Control", "no-store")
-	vo.Success(SubscriptionURL(token), c)
+	respondSubscriptionLink(c, token)
 }
 
 // Subscribe 订阅
